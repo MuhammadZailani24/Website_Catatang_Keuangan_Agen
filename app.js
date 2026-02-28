@@ -1,7 +1,9 @@
 // ================================
-// Catatan Keuangan Agen (LocalStorage) + Hutang + Profit Setelah Lunas
+// Catatan Keuangan Agen Mandiri (LocalStorage)
+// Pages + Bottom Navbar + Mobile Cards (Riwayat & Modal)
+// Hutang + Profit Setelah Lunas
 // ================================
-const LS_KEY = "agen_keuangan_v2";
+const LS_KEY = "agen_keuangan_v3";
 
 const $ = (q) => document.querySelector(q);
 const $$ = (q) => document.querySelectorAll(q);
@@ -25,7 +27,8 @@ function getDefaultState(){
     init: { cash: 0, atm: 0 },
     owners: [],
     transactions: [],
-    meta: { createdAt: nowISO(), updatedAt: nowISO() }
+    meta: { createdAt: nowISO(), updatedAt: nowISO() },
+    ui: { page: "dashboard" }
   };
 }
 
@@ -39,6 +42,7 @@ function loadState(){
     parsed.owners = Array.isArray(parsed.owners) ? parsed.owners : [];
     parsed.transactions = Array.isArray(parsed.transactions) ? parsed.transactions : [];
     parsed.meta = parsed.meta || { createdAt: nowISO(), updatedAt: nowISO() };
+    parsed.ui = parsed.ui || { page: "dashboard" };
     return parsed;
   }catch{
     return getDefaultState();
@@ -52,34 +56,28 @@ function saveState(state){
 }
 
 // ================================
-// Profit rules (sesuai kamu):
-// - 1.000 – 999.999 => 5.000
-// - 1.000.000 – 1.999.999 => 10.000
-// - dst, naik 5.000 per 1 juta
+// Profit rules:
+// 1.000–999.999 => 5.000
+// 1.000.000–1.999.999 => 10.000
+// dst naik 5.000 per 1 juta
 // Rumus: (floor(amount/1_000_000) + 1) * 5_000
-// Profit hanya untuk transaksi jasa: tarik_tunai & transfer
-// Profit TIDAK masuk sebelum transaksi lunas (paid=true)
+// Profit hanya: tarik_tunai & transfer
+// Profit masuk hanya jika transaksi lunas (paid=true)
 // ================================
 function calcProfit(amount){
   const a = Math.floor(Number(amount || 0));
   if(a < 1000) return 0;
   return (Math.floor(a / 1_000_000) + 1) * 5_000;
 }
-
 function profitForType(type, amount){
   if(type === "tarik_tunai" || type === "transfer") return calcProfit(amount);
   return 0;
 }
 
 // ================================
-// Derive balances/profit/debt from init + transactions
-// IMPORTANT:
-// - Jika transaksi "dihutang" (isDebt=true) dan belum dibayar (paid=false):
-//   -> TIDAK mengubah saldo cash/atm
-//   -> Profit juga TIDAK masuk
-// - Setelah dibayar (paid=true):
-//   -> baru saldo berubah sesuai jenis transaksi
-//   -> profit masuk
+// Derived totals
+// - Hutang (isDebt && !paid): tidak mempengaruhi saldo & profit
+// - Lunas: baru mempengaruhi saldo & profit
 // ================================
 function computeDerived(state){
   let cash = clamp0(state.init?.cash);
@@ -106,11 +104,9 @@ function computeDerived(state){
     }
 
     if(type === "tarik_tunai"){
-      cash -= amount;
-      atm  += amount;
+      cash -= amount; atm += amount;
     }else if(type === "transfer"){
-      atm  -= amount;
-      cash += amount;
+      atm -= amount; cash += amount;
     }else if(type === "pengeluaran"){
       const src = tx.source || "cash";
       if(src === "atm") atm -= amount;
@@ -125,12 +121,7 @@ function computeDerived(state){
   profitTotal = Math.round(profitTotal);
   debtTotal = Math.round(debtTotal);
 
-  return {
-    cash, atm,
-    total: cash + atm,
-    profit: profitTotal,
-    debt: debtTotal
-  };
+  return { cash, atm, total: cash + atm, profit: profitTotal, debt: debtTotal };
 }
 
 function canApplySettledTx(derived, tx){
@@ -152,9 +143,19 @@ function canApplySettledTx(derived, tx){
 }
 
 // ================================
-// UI elements
+// UI Elements
 // ================================
 const el = {
+  // pages
+  pageDashboard: $("#page-dashboard"),
+  pageTransaksi: $("#page-transaksi"),
+  pageRiwayat: $("#page-riwayat"),
+  pageModal: $("#page-modal"),
+
+  // navbar
+  navItems: $$(".nav-item"),
+
+  // dashboard values
   vTotal: $("#vTotal"),
   vCash: $("#vCash"),
   vATM: $("#vATM"),
@@ -162,38 +163,45 @@ const el = {
   vDebt: $("#vDebt"),
   lastUpdate: $("#lastUpdate"),
 
+  // transaksi form
   txForm: $("#txForm"),
   txDate: $("#txDate"),
   txType: $("#txType"),
   txAmount: $("#txAmount"),
   txSource: $("#txSource"),
   sourceWrap: $("#sourceWrap"),
-  txNote: $("#txNote"),
   txDebt: $("#txDebt"),
   debtWrap: $("#debtWrap"),
+  txNote: $("#txNote"),
   profitHint: $("#profitHint"),
   txNotice: $("#txNotice"),
-  btnCancelEdit: $("#btnCancelEdit"),
   btnSaveTx: $("#btnSaveTx"),
+  btnCancelEdit: $("#btnCancelEdit"),
 
+  // init balances
   initForm: $("#initForm"),
   initCash: $("#initCash"),
   initATM: $("#initATM"),
 
-  txBody: $("#txBody"),
-  txCount: $("#txCount"),
+  // riwayat
   fType: $("#fType"),
   fQuery: $("#fQuery"),
+  txBody: $("#txBody"),
+  txCards: $("#txCards"),
+  txCount: $("#txCount"),
 
+  // owners
   ownerForm: $("#ownerForm"),
   ownerId: $("#ownerId"),
   ownerName: $("#ownerName"),
   ownerAmount: $("#ownerAmount"),
   ownerNote: $("#ownerNote"),
   ownerBody: $("#ownerBody"),
+  ownerCards: $("#ownerCards"),
   ownerCount: $("#ownerCount"),
   btnCancelOwnerEdit: $("#btnCancelOwnerEdit"),
 
+  // top actions
   btnExport: $("#btnExport"),
   fileImport: $("#fileImport"),
   btnReset: $("#btnReset"),
@@ -204,28 +212,31 @@ let editingTxId = null;
 let editingOwnerId = null;
 
 // ================================
-// Rendering
+// Navigation (Pages)
 // ================================
-function render(){
-  const derived = computeDerived(state);
+function showPage(page){
+  state.ui.page = page;
+  saveState(state);
 
-  el.vTotal.textContent  = rupiah(derived.total);
-  el.vCash.textContent   = rupiah(derived.cash);
-  el.vATM.textContent    = rupiah(derived.atm);
-  el.vProfit.textContent = rupiah(derived.profit);
-  el.vDebt.textContent   = rupiah(derived.debt);
+  el.pageDashboard.hidden = page !== "dashboard";
+  el.pageTransaksi.hidden = page !== "transaksi";
+  el.pageRiwayat.hidden = page !== "riwayat";
+  el.pageModal.hidden = page !== "modal";
 
-  el.lastUpdate.textContent = new Date(state.meta?.updatedAt || Date.now()).toLocaleString("id-ID");
-
-  el.initCash.value = clamp0(state.init?.cash);
-  el.initATM.value  = clamp0(state.init?.atm);
-
-  updateTxFormVisibility();
-  updateProfitHint();
-  renderTxTable();
-  renderOwnerTable();
+  el.navItems.forEach(btn=>{
+    btn.classList.toggle("active", btn.dataset.page === page);
+  });
 }
 
+el.navItems.forEach(btn=>{
+  btn.addEventListener("click", ()=>{
+    showPage(btn.dataset.page);
+  });
+});
+
+// ================================
+// Helpers
+// ================================
 function badgeForType(type){
   if(type === "tarik_tunai") return `<span class="badge blue">Tarik Tunai</span>`;
   if(type === "transfer") return `<span class="badge green">Transfer</span>`;
@@ -243,10 +254,7 @@ function statusBadge(tx){
 
 function txImpactText(tx){
   const a = clamp0(tx.amount);
-
-  if(tx.isDebt && !tx.paid){
-    return `Belum dihitung (tunggu dibayar)`;
-  }
+  if(tx.isDebt && !tx.paid) return `Belum dihitung (tunggu dibayar)`;
 
   if(tx.type === "tarik_tunai") return `Cash -${rupiah(a)} • ATM +${rupiah(a)}`;
   if(tx.type === "transfer") return `ATM -${rupiah(a)} • Cash +${rupiah(a)}`;
@@ -257,97 +265,8 @@ function txImpactText(tx){
   return "-";
 }
 
-function renderTxTable(){
-  const typeFilter = el.fType.value || "all";
-  const q = (el.fQuery.value || "").trim().toLowerCase();
-
-  const txs = [...state.transactions].sort((a,b)=>{
-    const da = (b.date || "").localeCompare(a.date || "");
-    if(da !== 0) return da;
-    return (b.createdAt || "").localeCompare(a.createdAt || "");
-  });
-
-  const filtered = txs.filter(tx=>{
-    if(typeFilter !== "all" && tx.type !== typeFilter) return false;
-    if(q){
-      const note = (tx.note || "").toLowerCase();
-      if(!note.includes(q)) return false;
-    }
-    return true;
-  });
-
-  el.txBody.innerHTML = filtered.map(tx=>{
-    const amount = clamp0(tx.amount);
-    const profit = (tx.isDebt && !tx.paid) ? 0 : profitForType(tx.type, amount);
-
-    const canPay = tx.isDebt && !tx.paid;
-    const payBtn = canPay
-      ? `<button class="link-btn pay" data-act="pay" data-id="${tx.id}">Bayar</button>`
-      : "";
-
-    return `
-      <tr>
-        <td>${tx.date || "-"}</td>
-        <td>${badgeForType(tx.type)}</td>
-        <td>${statusBadge(tx)}</td>
-        <td><b>${rupiah(amount)}</b></td>
-        <td>${rupiah(profit)}</td>
-        <td class="muted">${txImpactText(tx)}</td>
-        <td>${(tx.note || "").replace(/</g,"&lt;")}</td>
-        <td>
-          <div class="action-links">
-            ${payBtn}
-            <button class="link-btn" data-act="edit" data-id="${tx.id}">Edit</button>
-            <button class="link-btn danger" data-act="del" data-id="${tx.id}">Hapus</button>
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join("");
-
-  el.txCount.textContent = `${filtered.length} transaksi (total tersimpan: ${state.transactions.length})`;
-}
-
-function renderOwnerTable(){
-  const owners = [...state.owners].sort((a,b)=> (a.name||"").localeCompare(b.name||""));
-
-  el.ownerBody.innerHTML = owners.map(o=>{
-    return `
-      <tr>
-        <td><b>${(o.name||"").replace(/</g,"&lt;")}</b></td>
-        <td>${rupiah(o.amount)}</td>
-        <td>${(o.note||"").replace(/</g,"&lt;")}</td>
-        <td>
-          <div class="action-links">
-            <button class="link-btn" data-oact="edit" data-id="${o.id}">Edit</button>
-            <button class="link-btn danger" data-oact="del" data-id="${o.id}">Hapus</button>
-          </div>
-        </td>
-      </tr>
-    `;
-  }).join("");
-
-  el.ownerCount.textContent = `${owners.length} pemilik`;
-}
-
-// Tabs
-function setupTabs(){
-  $$(".tab").forEach(btn=>{
-    btn.addEventListener("click", ()=>{
-      $$(".tab").forEach(t=>t.classList.remove("active"));
-      btn.classList.add("active");
-
-      const tab = btn.dataset.tab;
-      $("#tab-history").hidden = tab !== "history";
-      $("#tab-owners").hidden = tab !== "owners";
-    });
-  });
-}
-
-// Tx helpers
 function updateTxFormVisibility(){
   const type = el.txType.value;
-
   el.sourceWrap.style.display = (type === "pengeluaran") ? "block" : "none";
 
   const showDebt = (type === "tarik_tunai" || type === "transfer");
@@ -365,19 +284,15 @@ function updateProfitHint(){
     el.profitHint.textContent = `Keuntungan transaksi: ${rupiah(0)} (pengeluaran tidak ada profit)`;
     return;
   }
-
-  if(isDebt){
-    el.profitHint.textContent = `Keuntungan transaksi: ${rupiah(p)} (ditahan, masuk setelah dibayar)`;
-  }else{
-    el.profitHint.textContent = `Keuntungan transaksi: ${rupiah(p)} (langsung masuk)`;
-  }
+  el.profitHint.textContent = isDebt
+    ? `Keuntungan transaksi: ${rupiah(p)} (ditahan, masuk setelah dibayar)`
+    : `Keuntungan transaksi: ${rupiah(p)} (langsung masuk)`;
 }
 
 function showTxError(msg){
   el.txNotice.hidden = false;
   el.txNotice.textContent = msg;
 }
-
 function clearTxError(){
   el.txNotice.hidden = true;
   el.txNotice.textContent = "";
@@ -405,15 +320,166 @@ function resetOwnerForm(){
   el.ownerForm.reset();
 }
 
-// Events
-el.txType.addEventListener("change", ()=>{
+// ================================
+// Render
+// ================================
+function render(){
+  const derived = computeDerived(state);
+
+  el.vTotal.textContent  = rupiah(derived.total);
+  el.vCash.textContent   = rupiah(derived.cash);
+  el.vATM.textContent    = rupiah(derived.atm);
+  el.vProfit.textContent = rupiah(derived.profit);
+  el.vDebt.textContent   = rupiah(derived.debt);
+
+  el.lastUpdate.textContent = new Date(state.meta?.updatedAt || Date.now()).toLocaleString("id-ID");
+
+  el.initCash.value = clamp0(state.init?.cash);
+  el.initATM.value  = clamp0(state.init?.atm);
+
   updateTxFormVisibility();
   updateProfitHint();
-});
+
+  renderTxList();
+  renderOwners();
+}
+
+function getFilteredTx(){
+  const typeFilter = el.fType.value || "all";
+  const q = (el.fQuery.value || "").trim().toLowerCase();
+
+  const txs = [...state.transactions].sort((a,b)=>{
+    const da = (b.date || "").localeCompare(a.date || "");
+    if(da !== 0) return da;
+    return (b.createdAt || "").localeCompare(a.createdAt || "");
+  });
+
+  return txs.filter(tx=>{
+    if(typeFilter !== "all" && tx.type !== typeFilter) return false;
+    if(q){
+      const note = (tx.note || "").toLowerCase();
+      if(!note.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function renderTxList(){
+  const filtered = getFilteredTx();
+
+  // Desktop table
+  el.txBody.innerHTML = filtered.map(tx=>{
+    const amount = clamp0(tx.amount);
+    const profit = (tx.isDebt && !tx.paid) ? 0 : profitForType(tx.type, amount);
+    const canPay = tx.isDebt && !tx.paid;
+
+    return `
+      <tr>
+        <td>${tx.date || "-"}</td>
+        <td>${badgeForType(tx.type)}</td>
+        <td>${statusBadge(tx)}</td>
+        <td><b>${rupiah(amount)}</b></td>
+        <td>${rupiah(profit)}</td>
+        <td class="muted">${txImpactText(tx)}</td>
+        <td>${(tx.note || "").replace(/</g,"&lt;")}</td>
+        <td>
+          <div class="action-links">
+            ${canPay ? `<button class="link-btn pay" data-act="pay" data-id="${tx.id}">Bayar</button>` : ""}
+            <button class="link-btn" data-act="edit" data-id="${tx.id}">Edit</button>
+            <button class="link-btn danger" data-act="del" data-id="${tx.id}">Hapus</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+
+  // Mobile cards
+  el.txCards.innerHTML = filtered.map(tx=>{
+    const amount = clamp0(tx.amount);
+    const profit = (tx.isDebt && !tx.paid) ? 0 : profitForType(tx.type, amount);
+    const canPay = tx.isDebt && !tx.paid;
+
+    return `
+      <div class="tx-card">
+        <div class="tx-top">
+          <div class="tx-title">
+            <div class="tx-date">${tx.date || "-"}</div>
+            <div>${badgeForType(tx.type)} ${statusBadge(tx)}</div>
+          </div>
+          <div class="tx-amount">${rupiah(amount)}</div>
+        </div>
+
+        <div class="tx-grid">
+          <div class="kv">
+            <div class="k">Profit</div>
+            <div class="v">${rupiah(profit)}</div>
+          </div>
+          <div class="kv">
+            <div class="k">Dampak</div>
+            <div class="v">${txImpactText(tx)}</div>
+          </div>
+        </div>
+
+        ${tx.note ? `<div class="tx-note"><b>Catatan:</b> ${(tx.note || "").replace(/</g,"&lt;")}</div>` : ""}
+
+        <div class="tx-actions">
+          ${canPay ? `<button class="link-btn pay" data-act="pay" data-id="${tx.id}">Bayar</button>` : `<button class="link-btn" disabled style="opacity:.6;">-</button>`}
+          <button class="link-btn" data-act="edit" data-id="${tx.id}">Edit</button>
+          <button class="link-btn danger" data-act="del" data-id="${tx.id}">Hapus</button>
+          <button class="link-btn" data-act="toTransaksi" data-id="${tx.id}">Buka Form</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  el.txCount.textContent = `${filtered.length} transaksi (total tersimpan: ${state.transactions.length})`;
+}
+
+function renderOwners(){
+  const owners = [...state.owners].sort((a,b)=> (a.name||"").localeCompare(b.name||""));
+
+  // Desktop table
+  el.ownerBody.innerHTML = owners.map(o=>{
+    return `
+      <tr>
+        <td><b>${(o.name||"").replace(/</g,"&lt;")}</b></td>
+        <td>${rupiah(o.amount)}</td>
+        <td>${(o.note||"").replace(/</g,"&lt;")}</td>
+        <td>
+          <div class="action-links">
+            <button class="link-btn" data-oact="edit" data-id="${o.id}">Edit</button>
+            <button class="link-btn danger" data-oact="del" data-id="${o.id}">Hapus</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+
+  // Mobile cards
+  el.ownerCards.innerHTML = owners.map(o=>{
+    return `
+      <div class="owner-card">
+        <div class="name">${(o.name||"").replace(/</g,"&lt;")}</div>
+        <div class="meta"><b>Modal:</b> ${rupiah(o.amount)}</div>
+        ${o.note ? `<div class="meta"><b>Catatan:</b> ${(o.note||"").replace(/</g,"&lt;")}</div>` : ""}
+        <div class="owner-actions">
+          <button class="link-btn" data-oact="edit" data-id="${o.id}">Edit</button>
+          <button class="link-btn danger" data-oact="del" data-id="${o.id}">Hapus</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  el.ownerCount.textContent = `${owners.length} pemilik`;
+}
+
+// ================================
+// Events
+// ================================
+el.txType.addEventListener("change", ()=>{ updateTxFormVisibility(); updateProfitHint(); });
 el.txAmount.addEventListener("input", updateProfitHint);
 el.txDebt.addEventListener("change", updateProfitHint);
 
-// Save transaction
 el.txForm.addEventListener("submit", (e)=>{
   e.preventDefault();
   clearTxError();
@@ -440,7 +506,7 @@ el.txForm.addEventListener("submit", (e)=>{
     return;
   }
 
-  // Validate balance only if settled now
+  // validate balance only if settled now
   let tempState = state;
   if(editingTxId){
     tempState = { ...state, transactions: state.transactions.filter(t=>t.id !== editingTxId) };
@@ -460,12 +526,12 @@ el.txForm.addEventListener("submit", (e)=>{
 
   resetTxForm();
   render();
+  showPage("riwayat");
 });
 
-// Cancel edit tx
 el.btnCancelEdit.addEventListener("click", resetTxForm);
 
-// Init balances
+// saldo awal
 el.initForm.addEventListener("submit", (e)=>{
   e.preventDefault();
   state.init.cash = clamp0(el.initCash.value);
@@ -474,14 +540,8 @@ el.initForm.addEventListener("submit", (e)=>{
   render();
 });
 
-// History actions
-el.txBody.addEventListener("click", (e)=>{
-  const btn = e.target.closest("button");
-  if(!btn) return;
-
-  const act = btn.dataset.act;
-  const id = btn.dataset.id;
-
+// riwayat actions (desktop + mobile share same data-act)
+function handleTxAction(act, id){
   const tx = state.transactions.find(t=>t.id === id);
   if(!tx) return;
 
@@ -525,6 +585,8 @@ el.txBody.addEventListener("click", (e)=>{
     updateTxFormVisibility();
     updateProfitHint();
     clearTxError();
+
+    showPage("transaksi");
     window.scrollTo({ top: 0, behavior: "smooth" });
     return;
   }
@@ -538,13 +600,36 @@ el.txBody.addEventListener("click", (e)=>{
     render();
     return;
   }
+
+  if(act === "toTransaksi"){
+    // quick jump to form edit
+    handleTxAction("edit", id);
+    return;
+  }
+}
+
+el.txCards.addEventListener("click", (e)=>{
+  const btn = e.target.closest("button");
+  if(!btn) return;
+  const act = btn.dataset.act;
+  const id = btn.dataset.id;
+  if(!act || !id) return;
+  handleTxAction(act, id);
 });
 
-// Filters
-el.fType.addEventListener("change", renderTxTable);
-el.fQuery.addEventListener("input", renderTxTable);
+el.txBody.addEventListener("click", (e)=>{
+  const btn = e.target.closest("button");
+  if(!btn) return;
+  const act = btn.dataset.act;
+  const id = btn.dataset.id;
+  if(!act || !id) return;
+  handleTxAction(act, id);
+});
 
-// Owners
+el.fType.addEventListener("change", renderTxList);
+el.fQuery.addEventListener("input", renderTxList);
+
+// owners
 el.ownerForm.addEventListener("submit", (e)=>{
   e.preventDefault();
 
@@ -568,16 +653,12 @@ el.ownerForm.addEventListener("submit", (e)=>{
   saveState(state);
 
   resetOwnerForm();
-  renderOwnerTable();
+  renderOwners();
 });
 
 el.btnCancelOwnerEdit.addEventListener("click", resetOwnerForm);
 
-el.ownerBody.addEventListener("click", (e)=>{
-  const btn = e.target.closest("button");
-  if(!btn) return;
-  const act = btn.dataset.oact;
-  const id = btn.dataset.id;
+function handleOwnerAction(act, id){
   const o = state.owners.find(x=>x.id === id);
   if(!o) return;
 
@@ -589,6 +670,7 @@ el.ownerBody.addEventListener("click", (e)=>{
     el.ownerName.value = o.name || "";
     el.ownerAmount.value = clamp0(o.amount);
     el.ownerNote.value = o.note || "";
+    showPage("modal");
     return;
   }
 
@@ -598,9 +680,27 @@ el.ownerBody.addEventListener("click", (e)=>{
     state.owners = state.owners.filter(x=>x.id !== id);
     saveState(state);
     if(editingOwnerId === id) resetOwnerForm();
-    renderOwnerTable();
+    renderOwners();
     return;
   }
+}
+
+el.ownerCards.addEventListener("click", (e)=>{
+  const btn = e.target.closest("button");
+  if(!btn) return;
+  const act = btn.dataset.oact;
+  const id = btn.dataset.id;
+  if(!act || !id) return;
+  handleOwnerAction(act, id);
+});
+
+el.ownerBody.addEventListener("click", (e)=>{
+  const btn = e.target.closest("button");
+  if(!btn) return;
+  const act = btn.dataset.oact;
+  const id = btn.dataset.id;
+  if(!act || !id) return;
+  handleOwnerAction(act, id);
 });
 
 // Export/Import/Reset
@@ -624,18 +724,21 @@ el.fileImport.addEventListener("change", async ()=>{
     const data = JSON.parse(text);
     if(!data || typeof data !== "object") throw new Error("Format tidak valid.");
     if(!("transactions" in data) || !Array.isArray(data.transactions)) throw new Error("File tidak berisi transaksi.");
+
     state = {
       ...getDefaultState(),
       ...data,
       init: data.init || { cash: 0, atm: 0 },
       owners: Array.isArray(data.owners) ? data.owners : [],
       transactions: Array.isArray(data.transactions) ? data.transactions : [],
-      meta: data.meta || { createdAt: nowISO(), updatedAt: nowISO() }
+      meta: data.meta || { createdAt: nowISO(), updatedAt: nowISO() },
+      ui: data.ui || { page: "dashboard" }
     };
     saveState(state);
     resetTxForm();
     resetOwnerForm();
     render();
+    showPage(state.ui.page || "dashboard");
     alert("Import berhasil.");
   }catch(err){
     alert("Import gagal: " + (err?.message || "File rusak"));
@@ -652,14 +755,15 @@ el.btnReset.addEventListener("click", ()=>{
   resetTxForm();
   resetOwnerForm();
   render();
+  showPage("dashboard");
 });
 
-// Init
+// init
 function init(){
-  setupTabs();
   el.txDate.value = nowDateISO();
   updateTxFormVisibility();
   updateProfitHint();
   render();
+  showPage(state.ui?.page || "dashboard");
 }
 init();

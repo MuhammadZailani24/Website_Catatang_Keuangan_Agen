@@ -2,12 +2,14 @@
 <html lang="id">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <!-- Disable zoom (sesuai request) -->
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
   <title>Catatan Keuangan Agen Mandiri</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app">
+    <!-- Top Header -->
     <header class="topbar">
       <div class="brand">
         <div class="logo">ML</div>
@@ -27,143 +29,154 @@
       </div>
     </header>
 
-    <!-- Dashboard Cards -->
-    <section class="cards">
-      <div class="card">
-        <div class="card-title">Total Saldo</div>
-        <div class="card-value" id="vTotal">Rp 0</div>
-        <div class="card-sub muted">Cash + ATM</div>
-      </div>
+    <!-- PAGES -->
+    <main class="pages">
 
-      <div class="card">
-        <div class="card-title">Saldo Cash</div>
-        <div class="card-value" id="vCash">Rp 0</div>
-        <div class="card-sub muted">Uang tunai</div>
-      </div>
-
-      <div class="card">
-        <div class="card-title">Saldo ATM</div>
-        <div class="card-value" id="vATM">Rp 0</div>
-        <div class="card-sub muted">Saldo rekening</div>
-      </div>
-
-      <div class="card accent">
-        <div class="card-title">Keuntungan</div>
-        <div class="card-value" id="vProfit">Rp 0</div>
-        <div class="card-sub muted">Masuk setelah transaksi lunas</div>
-      </div>
-
-      <div class="card warn">
-        <div class="card-title">Di Hutang</div>
-        <div class="card-value" id="vDebt">Rp 0</div>
-        <div class="card-sub muted">Total belum dibayar</div>
-      </div>
-    </section>
-
-    <section class="grid">
-      <!-- Left: Forms -->
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Input Transaksi</h2>
-          <p class="muted">Tarik Tunai / Transfer / Pengeluaran</p>
+      <!-- DASHBOARD -->
+      <section class="page" id="page-dashboard">
+        <div class="page-head">
+          <h2>Dashboard</h2>
+          <p class="muted">Ringkasan saldo, keuntungan, dan hutang.</p>
         </div>
 
-        <form id="txForm" class="form">
-          <div class="row">
-            <div class="field">
-              <label>Tanggal</label>
-              <input type="date" id="txDate" required />
-            </div>
-
-            <div class="field">
-              <label>Jenis Transaksi</label>
-              <select id="txType" required>
-                <option value="tarik_tunai">Tarik Tunai (Cash → ATM)</option>
-                <option value="transfer">Transfer (ATM → Cash)</option>
-                <option value="pengeluaran">Pengeluaran (Kurangi Saldo)</option>
-              </select>
-            </div>
+        <section class="cards">
+          <div class="card">
+            <div class="card-title">Total Saldo</div>
+            <div class="card-value" id="vTotal">Rp 0</div>
+            <div class="card-sub muted">Cash + ATM</div>
           </div>
 
-          <div class="row">
-            <div class="field">
-              <label>Nominal (Rp)</label>
-              <input type="number" id="txAmount" min="0" step="1000" placeholder="contoh: 250000" required />
-              <div class="help muted" id="profitHint">Keuntungan transaksi: Rp 0</div>
-            </div>
-
-            <div class="field" id="sourceWrap">
-              <label>Sumber Saldo (khusus Pengeluaran)</label>
-              <select id="txSource">
-                <option value="cash">Cash</option>
-                <option value="atm">ATM</option>
-              </select>
-            </div>
+          <div class="card">
+            <div class="card-title">Saldo Cash</div>
+            <div class="card-value" id="vCash">Rp 0</div>
+            <div class="card-sub muted">Uang tunai</div>
           </div>
 
-          <div class="row">
-            <div class="field" id="debtWrap">
-              <label>Status Pembayaran</label>
-              <label class="checkline">
-                <input type="checkbox" id="txDebt" />
-                <span>Dihutang (belum dibayar) — saldo & profit belum dihitung</span>
-              </label>
-              <div class="help muted">Nanti klik tombol <b>Bayar</b> di riwayat untuk melunasi.</div>
-            </div>
-            <div class="field"></div>
+          <div class="card">
+            <div class="card-title">Saldo ATM</div>
+            <div class="card-value" id="vATM">Rp 0</div>
+            <div class="card-sub muted">Saldo rekening</div>
           </div>
 
-          <div class="field">
-            <label>Keterangan</label>
-            <input type="text" id="txNote" placeholder="contoh: tarik tunai pelanggan / biaya operasional" />
+          <div class="card accent">
+            <div class="card-title">Keuntungan</div>
+            <div class="card-value" id="vProfit">Rp 0</div>
+            <div class="card-sub muted">Masuk setelah transaksi lunas</div>
           </div>
 
-          <div class="row actions">
-            <button class="btn primary" type="submit" id="btnSaveTx">Simpan Transaksi</button>
-            <button class="btn" type="button" id="btnCancelEdit" hidden>Batal Edit</button>
+          <div class="card warn">
+            <div class="card-title">Di Hutang</div>
+            <div class="card-value" id="vDebt">Rp 0</div>
+            <div class="card-sub muted">Total belum dibayar</div>
           </div>
+        </section>
 
-          <div class="notice" id="txNotice" hidden></div>
-        </form>
-
-        <div class="divider"></div>
-
-        <div class="panel-head">
-          <h2>Saldo Awal</h2>
-          <p class="muted">Set saldo pertama (bisa diubah kapan saja)</p>
-        </div>
-
-        <form id="initForm" class="form">
-          <div class="row">
-            <div class="field">
-              <label>Saldo Awal Cash</label>
-              <input type="number" id="initCash" min="0" step="1000" placeholder="contoh: 1000000" required />
-            </div>
-            <div class="field">
-              <label>Saldo Awal ATM</label>
-              <input type="number" id="initATM" min="0" step="1000" placeholder="contoh: 2000000" required />
-            </div>
-          </div>
-          <div class="row actions">
-            <button class="btn" type="submit">Simpan Saldo Awal</button>
-          </div>
-          <div class="help muted">Saldo saat ini dihitung dari saldo awal + transaksi yang sudah lunas.</div>
-        </form>
-      </div>
-
-      <!-- Right: History + Owners -->
-      <div class="panel">
-        <div class="tabs">
-          <button class="tab active" data-tab="history">Riwayat</button>
-          <button class="tab" data-tab="owners">Pemilik Modal</button>
-        </div>
-
-        <div class="tab-page" id="tab-history">
+        <div class="panel">
           <div class="panel-head">
-            <h2>Riwayat Transaksi</h2>
-            <p class="muted">Transaksi <b>Dihutang</b> punya tombol <b>Bayar</b>. Profit masuk setelah lunas.</p>
+            <h3>Saldo Awal</h3>
+            <p class="muted">Set saldo pertama (bisa diubah kapan saja)</p>
           </div>
 
+          <form id="initForm" class="form">
+            <div class="row">
+              <div class="field">
+                <label>Saldo Awal Cash</label>
+                <input type="number" id="initCash" min="0" step="1000" placeholder="contoh: 1000000" required />
+              </div>
+              <div class="field">
+                <label>Saldo Awal ATM</label>
+                <input type="number" id="initATM" min="0" step="1000" placeholder="contoh: 2000000" required />
+              </div>
+            </div>
+            <div class="row actions">
+              <button class="btn primary" type="submit">Simpan Saldo Awal</button>
+            </div>
+            <div class="help muted">Saldo saat ini dihitung dari saldo awal + transaksi yang sudah lunas.</div>
+          </form>
+        </div>
+      </section>
+
+      <!-- TRANSAKSI -->
+      <section class="page" id="page-transaksi" hidden>
+        <div class="page-head">
+          <h2>Transaksi</h2>
+          <p class="muted">Input transaksi baru. Pilih “Dihutang” jika belum dibayar.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Input Transaksi</h3>
+            <p class="muted">Tarik Tunai / Transfer / Pengeluaran</p>
+          </div>
+
+          <form id="txForm" class="form">
+            <div class="row">
+              <div class="field">
+                <label>Tanggal</label>
+                <input type="date" id="txDate" required />
+              </div>
+
+              <div class="field">
+                <label>Jenis Transaksi</label>
+                <select id="txType" required>
+                  <option value="tarik_tunai">Tarik Tunai (Cash → ATM)</option>
+                  <option value="transfer">Transfer (ATM → Cash)</option>
+                  <option value="pengeluaran">Pengeluaran (Kurangi Saldo)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row">
+              <div class="field">
+                <label>Nominal (Rp)</label>
+                <input type="number" id="txAmount" min="0" step="1000" placeholder="contoh: 250000" required />
+                <div class="help muted" id="profitHint">Keuntungan transaksi: Rp 0</div>
+              </div>
+
+              <div class="field" id="sourceWrap">
+                <label>Sumber Saldo (khusus Pengeluaran)</label>
+                <select id="txSource">
+                  <option value="cash">Cash</option>
+                  <option value="atm">ATM</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row">
+              <div class="field" id="debtWrap">
+                <label>Status Pembayaran</label>
+                <label class="checkline">
+                  <input type="checkbox" id="txDebt" />
+                  <span>Dihutang (belum dibayar) — saldo & profit belum dihitung</span>
+                </label>
+                <div class="help muted">Nanti klik tombol <b>Bayar</b> di Riwayat untuk melunasi.</div>
+              </div>
+              <div class="field"></div>
+            </div>
+
+            <div class="field">
+              <label>Keterangan</label>
+              <input type="text" id="txNote" placeholder="contoh: tarik tunai pelanggan / biaya operasional" />
+            </div>
+
+            <div class="row actions">
+              <button class="btn primary" type="submit" id="btnSaveTx">Simpan Transaksi</button>
+              <button class="btn" type="button" id="btnCancelEdit" hidden>Batal Edit</button>
+            </div>
+
+            <div class="notice" id="txNotice" hidden></div>
+          </form>
+        </div>
+      </section>
+
+      <!-- RIWAYAT -->
+      <section class="page" id="page-riwayat" hidden>
+        <div class="page-head">
+          <h2>Riwayat</h2>
+          <p class="muted">Di HP tampil kartu. Hutang punya tombol Bayar.</p>
+        </div>
+
+        <div class="panel">
           <div class="filters">
             <div class="field">
               <label>Filter Jenis</label>
@@ -181,7 +194,8 @@
             </div>
           </div>
 
-          <div class="table-wrap">
+          <!-- Desktop Table -->
+          <div class="table-wrap desktop-only">
             <table class="table" id="txTable">
               <thead>
                 <tr>
@@ -199,12 +213,23 @@
             </table>
           </div>
 
+          <!-- Mobile Cards -->
+          <div class="mobile-only" id="txCards"></div>
+
           <div class="muted small" id="txCount">0 transaksi</div>
         </div>
+      </section>
 
-        <div class="tab-page" id="tab-owners" hidden>
+      <!-- MODAL / PEMILIK -->
+      <section class="page" id="page-modal" hidden>
+        <div class="page-head">
+          <h2>Modal</h2>
+          <p class="muted">Catatan pemilik saldo / pemberi modal.</p>
+        </div>
+
+        <div class="panel">
           <div class="panel-head">
-            <h2>Pemilik Saldo / Pemberi Modal</h2>
+            <h3>Pemilik Saldo / Pemberi Modal</h3>
             <p class="muted">Catatan modal (tidak mengubah saldo otomatis).</p>
           </div>
 
@@ -232,7 +257,7 @@
 
           <div class="divider"></div>
 
-          <div class="table-wrap">
+          <div class="table-wrap desktop-only">
             <table class="table" id="ownerTable">
               <thead>
                 <tr>
@@ -245,14 +270,38 @@
               <tbody id="ownerBody"></tbody>
             </table>
           </div>
+
+          <div class="mobile-only" id="ownerCards"></div>
+
           <div class="muted small" id="ownerCount">0 pemilik</div>
         </div>
-      </div>
-    </section>
+      </section>
+
+    </main>
 
     <footer class="footer muted">
       Terakhir diperbarui: <span id="lastUpdate">-</span>
     </footer>
+
+    <!-- Bottom Navbar -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-page="dashboard" aria-label="Dashboard">
+        <span class="nav-dot"></span>
+        <span class="nav-label">Dashboard</span>
+      </button>
+      <button class="nav-item" data-page="transaksi" aria-label="Transaksi">
+        <span class="nav-dot"></span>
+        <span class="nav-label">Transaksi</span>
+      </button>
+      <button class="nav-item" data-page="riwayat" aria-label="Riwayat">
+        <span class="nav-dot"></span>
+        <span class="nav-label">Riwayat</span>
+      </button>
+      <button class="nav-item" data-page="modal" aria-label="Modal">
+        <span class="nav-dot"></span>
+        <span class="nav-label">Modal</span>
+      </button>
+    </nav>
   </div>
 
   <script src="app.js"></script>
